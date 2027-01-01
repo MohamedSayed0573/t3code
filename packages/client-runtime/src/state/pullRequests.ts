@@ -20,6 +20,7 @@ import {
   type PullRequestListInput,
   type PullRequestListStatsInput,
   type PullRequestListStatsResult,
+  type PullRequestCommentUpdateInput,
   type PullRequestUpdateInput,
   type PullRequestDetail,
   type PullRequestDiffInput,
@@ -194,6 +195,7 @@ export interface PullRequestPendingEdit {
   readonly autoMergeEnabled?: boolean;
   readonly title?: string;
   readonly body?: string;
+  readonly comment?: { readonly id: string; readonly body: string };
   readonly labels?: {
     readonly applied: boolean;
     readonly labels: ReadonlyArray<PullRequestLabel>;
@@ -299,6 +301,32 @@ function withLabelEdit<T extends { readonly labels: ReadonlyArray<PullRequestLab
       ]
     : value.labels.filter((label) => !names.has(label.name));
   return labels.length === value.labels.length ? value : { ...value, labels };
+}
+
+function withCommentEdit(
+  value: PullRequestActivity,
+  { comment: edited }: PullRequestPendingEdit,
+): PullRequestActivity {
+  if (edited === undefined) return value;
+  const stale = (comment: { readonly id: string; readonly body: string }) =>
+    comment.id === edited.id && comment.body !== edited.body;
+  const rewrite = <T extends { readonly id: string; readonly body: string }>(
+    comments: ReadonlyArray<T>,
+  ) =>
+    comments.some(stale)
+      ? comments.map((comment) => (stale(comment) ? { ...comment, body: edited.body } : comment))
+      : comments;
+  const comments = rewrite(value.comments);
+  let threadsChanged = false;
+  const reviewThreads = value.reviewThreads.map((thread) => {
+    const rewritten = rewrite(thread.comments);
+    if (rewritten === thread.comments) return thread;
+    threadsChanged = true;
+    return { ...thread, comments: rewritten };
+  });
+  return comments === value.comments && !threadsChanged
+    ? value
+    : { ...value, comments, reviewThreads };
 }
 
 function withLabelCandidateEdit(
@@ -474,6 +502,13 @@ function updateEdit(input: PullRequestUpdateInput): PullRequestPendingEdit | nul
     reference: pullRequestReference(input),
     ...(input.title === undefined ? {} : { title: input.title }),
     ...(input.body === undefined ? {} : { body: input.body }),
+  };
+}
+
+function commentEdit(input: PullRequestCommentUpdateInput): PullRequestPendingEdit {
+  return {
+    reference: pullRequestReference(input),
+    comment: { id: input.commentId, body: input.body },
   };
 }
 
@@ -1587,8 +1622,13 @@ export function createPullRequestEnvironmentAtoms<R, E>(
       // `Atom.transform` forwards writes to a writable source; the layer's signature drops that.
       held.pipe(revalidateOnMount(PULL_REQUEST_ACTIVITY_STALE_TIME_MS)) as typeof held,
   );
-  const activity = (target: Parameters<typeof heldActivity>[0]) =>
-    activityReaders(heldActivity(target));
+  const activity = normalizePullRequestQuery((target) =>
+    editedQuery(activityReaders(heldActivity(target)), {
+      environmentId: target.environmentId,
+      concerns: (reference) => samePullRequest(target.input, reference),
+      edit: (value, edits) => edits.reduce(withCommentEdit, value),
+    }),
+  );
   const detailAnswerAtoms = Atom.family((_key: string) =>
     Atom.make<{ readonly value: PullRequestDetail; readonly version: number } | null>(null).pipe(
       Atom.setIdleTTL(5 * 60_000),
@@ -2170,22 +2210,28 @@ export function createPullRequestEnvironmentAtoms<R, E>(
       scheduler: commandScheduler,
       concurrency: serialPerEnvironment,
     }),
-    updateComment: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:pull-requests:update-comment",
-      tag: WS_METHODS.pullRequestsUpdateComment,
-      execute: (input) => routedRequest(WS_METHODS.pullRequestsUpdateComment, input),
-      scheduler: commandScheduler,
-      concurrency: serialPerEnvironment,
-      onSuccess: ({ environmentId, input: { projectId, host, repository, number } }, registry) =>
-        Effect.sync(() =>
-          registry.refresh(
-            activity({
-              environmentId,
-              input: { projectId, ...(host === undefined ? {} : { host }), repository, number },
-            }),
-          ),
-        ),
-    }),
+    updateComment: showWhileInFlight(
+      createEnvironmentRpcCommand(runtime, {
+        label: "environment-data:pull-requests:update-comment",
+        tag: WS_METHODS.pullRequestsUpdateComment,
+        execute: (input) => routedRequest(WS_METHODS.pullRequestsUpdateComment, input),
+        scheduler: commandScheduler,
+        concurrency: serialPerEnvironment,
+        onSuccess: ({ environmentId, input }, registry) =>
+          Effect.sync(() => {
+            const { projectId, host, repository, number } = input;
+            registry.refresh(
+              activity({
+                environmentId,
+                input: { projectId, ...(host === undefined ? {} : { host }), repository, number },
+              }),
+            );
+            // Keeps the saved body on screen while that read runs.
+            settleEdit(registry, environmentId, commentEdit(input), true);
+          }),
+      }),
+      (_registry, { input }) => commentEdit(input),
+    ),
     submitReview: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:pull-requests:submit-review",
       tag: WS_METHODS.pullRequestsSubmitReview,

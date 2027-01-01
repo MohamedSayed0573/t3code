@@ -24,6 +24,7 @@ import { useTheme } from "../../ui/theme.ts";
 import { CommentComposer, ListMessage, TextButton } from "../forge/ForgeUI.tsx";
 import { reviewThreadDiffFocus } from "@t3tools/client-runtime/review-guide-tour";
 import { ForgeChangeRequest, ForgeMarkdown } from "../forge/ForgeMarkdown.tsx";
+import { pullRequestCommentTaskHandler } from "./pullRequestCommentTasks.ts";
 import { pullRequestTarget } from "./pullRequestDiff.ts";
 import { usePullRequestPermissions } from "./pullRequestPermissions.ts";
 import { CommentFooter } from "./PullRequestTimeline.tsx";
@@ -240,7 +241,18 @@ export function PullRequestDiscussionScreen() {
             </Text>
             <RelativeTimeText timestamp={comment.createdAt} fontSize={11} color={theme.secondary} />
           </View>
-          <ForgeMarkdown text={comment.body} />
+          <ForgeMarkdown
+            text={comment.body}
+            onTaskListChange={pullRequestCommentTaskHandler(
+              params,
+              permissions,
+              { ...comment, kind: "review-comment" },
+              (body) =>
+                setExtra((loaded) =>
+                  loaded.map((entry) => (entry.id === comment.id ? { ...entry, body } : entry)),
+                ),
+            )}
+          />
           <CommentFooter
             params={params}
             pr={pr}

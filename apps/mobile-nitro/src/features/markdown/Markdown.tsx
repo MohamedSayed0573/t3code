@@ -1,6 +1,8 @@
 import { msg } from "gt-i18n";
 import { T3MarkdownView } from "app-t3markdown";
-import { memo, type ReactNode, useCallback, useLayoutEffect, useState } from "react";
+import { offsetOnSourceLine } from "@t3tools/shared/markdownTaskEdits";
+import { markdownTaskMarkerOffset } from "@t3tools/shared/markdownTaskList";
+import { memo, type ReactNode, useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { Platform } from "nitro-ui-core";
 import { registerView, type SharedViewProps, View, viewPropsSetters } from "nitro-ui-renderer";
 
@@ -140,6 +142,11 @@ export function prewarmMarkdown(
 
 export type { MarkdownImage };
 
+export type TaskListChange = (input: {
+  readonly markerOffset: number;
+  readonly checked: boolean;
+}) => Promise<boolean>;
+
 export interface MarkdownProps {
   readonly text: string;
   readonly mathScrollKey?: string | undefined;
@@ -162,8 +169,11 @@ export interface MarkdownProps {
   readonly windowsDrivePaths?: boolean;
   /** An image drawn inside the native renderer tapped; falls back to `onLinkPress`. */
   readonly onImagePress?: (url: string) => void;
-  /** Called when a GFM task-list checkbox is toggled. */
-  readonly onTaskListItemPress?: (index: number, checked: boolean, text: string) => void;
+  /**
+   * Called when a GFM task-list checkbox is toggled, with its marker's offset in `text`. Resolving
+   * to false, or a tap that can't be traced back to the source, undoes the tick already drawn.
+   */
+  readonly onTaskListChange?: TaskListChange | undefined;
   /** Active native block slots (`{ [slotId]: heightPt }`) and layout callback. */
   readonly blockSlotsJson?: string;
   readonly onBlockSlotsLayout?: (layoutJson: string) => void;
@@ -189,6 +199,23 @@ interface CitationGroup {
 export const Markdown = memo(function Markdown(props: MarkdownProps) {
   const [group] = useState<CitationGroup>(() => ({ views: new Map(), parts: [], cite: undefined }));
   const parts = props.renderImage ? markdownParts(props.text) : null;
+  const { text, onTaskListChange } = props;
+  const [undoneTicks, setUndoneTicks] = useState(0);
+  const onTaskListItemPress = useMemo(
+    () =>
+      onTaskListChange &&
+      (async (part: TaskPart, index: number, checked: boolean, label: string) => {
+        const offset = markdownTaskMarkerOffset(part.text, index, label, checked);
+        const kept =
+          offset !== null &&
+          (await onTaskListChange({
+            markerOffset: offsetOnSourceLine(part.text, offset, text, part.line),
+            checked,
+          }));
+        if (!kept) setUndoneTicks((count) => count + 1);
+      }),
+    [text, onTaskListChange],
+  );
   const cite = props.onCite;
   // A render that never commits must not change what the committed text views cite.
   useLayoutEffect(() => {
@@ -201,6 +228,7 @@ export const Markdown = memo(function Markdown(props: MarkdownProps) {
       props.renderImage!(only.image, 0)
     ) : (
       <MarkdownText
+        key={undoneTicks}
         text={props.text}
         mathScrollKey={props.mathScrollKey}
         streaming={props.streaming}
@@ -212,7 +240,7 @@ export const Markdown = memo(function Markdown(props: MarkdownProps) {
         variant={props.variant}
         windowsDrivePaths={props.windowsDrivePaths}
         onImagePress={props.onImagePress}
-        onTaskListItemPress={props.onTaskListItemPress}
+        onTaskListItemPress={onTaskListItemPress}
         blockSlotsJson={props.blockSlotsJson}
         onBlockSlotsLayout={props.onBlockSlotsLayout}
       />
@@ -229,8 +257,9 @@ export const Markdown = memo(function Markdown(props: MarkdownProps) {
           </View>
         ) : (
           <MarkdownText
-            key={`md:${part.line}`}
+            key={`md:${part.line}:${undoneTicks}`}
             text={part.text}
+            line={part.line}
             mathScrollKey={props.mathScrollKey}
             streaming={props.streaming === true && index === parts.length - 1}
             onLinkPress={props.onLinkPress}
@@ -242,7 +271,7 @@ export const Markdown = memo(function Markdown(props: MarkdownProps) {
             variant={props.variant}
             windowsDrivePaths={props.windowsDrivePaths}
             onImagePress={props.onImagePress}
-            onTaskListItemPress={props.onTaskListItemPress}
+            onTaskListItemPress={onTaskListItemPress}
             blockSlotsJson={props.blockSlotsJson}
             onBlockSlotsLayout={props.onBlockSlotsLayout}
           />
@@ -251,6 +280,11 @@ export const Markdown = memo(function Markdown(props: MarkdownProps) {
     </View>
   );
 });
+
+interface TaskPart {
+  readonly text: string;
+  readonly line: number;
+}
 
 const MarkdownText = memo(function MarkdownText(props: {
   readonly text: string;
@@ -267,8 +301,10 @@ const MarkdownText = memo(function MarkdownText(props: {
   readonly variant?: MarkdownStyleVariant | undefined;
   readonly windowsDrivePaths?: boolean | undefined;
   readonly onImagePress?: ((url: string) => void) | undefined;
+  /** The source line `text` starts on. */
+  readonly line?: number | undefined;
   readonly onTaskListItemPress?:
-    | ((index: number, checked: boolean, text: string) => void)
+    | ((part: TaskPart, index: number, checked: boolean, label: string) => void)
     | undefined;
   readonly blockSlotsJson?: string | undefined;
   readonly onBlockSlotsLayout?: ((layoutJson: string) => void) | undefined;
@@ -287,6 +323,8 @@ const MarkdownText = memo(function MarkdownText(props: {
   const {
     citationGroup,
     partIndex = 0,
+    text,
+    line = 0,
     onCite,
     onLinkPress,
     onLinkMenuAction,
@@ -322,7 +360,9 @@ const MarkdownText = memo(function MarkdownText(props: {
         view.setOnImagePress(imagePress);
       }
       if (onTaskListItemPress !== undefined) {
-        view.setOnTaskListItemPress(onTaskListItemPress);
+        view.setOnTaskListItemPress((index, checked, label) =>
+          onTaskListItemPress({ text, line }, index, checked, label),
+        );
       }
       if (onBlockSlotsLayout !== undefined) {
         view.setOnBlockSlotsLayout(onBlockSlotsLayout);
@@ -340,6 +380,8 @@ const MarkdownText = memo(function MarkdownText(props: {
     [
       citationGroup,
       partIndex,
+      text,
+      line,
       m,
       onCite,
       onLinkPress,

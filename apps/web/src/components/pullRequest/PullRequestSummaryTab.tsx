@@ -248,6 +248,10 @@ interface CommentEditing {
   readonly saving: boolean;
   readonly onEdit: (comment: PullRequestComment | null) => void;
   readonly onSave: (comment: PullRequestComment, body: string) => void;
+  readonly onToggleTask: (
+    comment: PullRequestComment,
+    task: { readonly markerOffset: number; readonly checked: boolean },
+  ) => void;
 }
 
 function CommentBody({
@@ -286,6 +290,9 @@ function CommentBody({
         cwd={editing.cwd}
         environmentId={editing.environmentId}
         threadRef={editing.threadRef}
+        onTaskListChange={
+          editing.canEdit(comment) ? (task) => editing.onToggleTask(comment, task) : undefined
+        }
       />
       {editing.canEdit(comment) ? (
         <PullRequestEditButton
@@ -864,6 +871,17 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
       }
       setCommentScope(null);
       onRefresh();
+    },
+    onToggleTask: async (comment, { markerOffset, checked }) => {
+      const body = setMarkdownTaskChecked(comment.body, markerOffset, checked);
+      if (body === comment.body || comment.kind === "review") return;
+      const result = await updateComment({
+        environmentId,
+        input: { ...reference, commentId: comment.id, kind: comment.kind, body },
+      });
+      if (result._tag === "Failure") {
+        toastManager.add({ type: "error", title: resolve(msg("Could not save the comment")) });
+      }
     },
   };
 

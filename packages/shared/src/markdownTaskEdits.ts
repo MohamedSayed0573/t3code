@@ -9,6 +9,26 @@ export function taskListMarkerOffset(markdown: string, listItemStart: number): n
   return taskMarker.exec(markdown) ? taskMarker.lastIndex - 3 : null;
 }
 
+/**
+ * The offset in `source` of the same column, `lineDelta` lines below where `offset` is in `text`.
+ * For a renderer whose text differs from its source within lines but keeps each one's start.
+ */
+export function offsetOnSourceLine(
+  text: string,
+  offset: number,
+  source: string,
+  lineDelta = 0,
+): number {
+  const before = text.slice(0, offset);
+  let lineStart = 0;
+  for (let line = before.split("\n").length - 1 + lineDelta; line > 0; line -= 1) {
+    const end = source.indexOf("\n", lineStart);
+    if (end < 0) return -1;
+    lineStart = end + 1;
+  }
+  return lineStart + offset - (before.lastIndexOf("\n") + 1);
+}
+
 export function setMarkdownTaskChecked(
   markdown: string,
   markerOffset: number,

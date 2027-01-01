@@ -13,6 +13,7 @@ import {
 } from "@t3tools/client-runtime/pull-request-references";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { normalizeMarkdownLinkDestination } from "@t3tools/shared/markdownLinks";
+import { offsetOnSourceLine } from "@t3tools/shared/markdownTaskEdits";
 import { msg } from "gt-i18n";
 import {
   createContext,
@@ -37,7 +38,7 @@ import { imageLoaderFor } from "../../ui/RemoteImage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import type { ImageGalleryItem } from "../files/FilePreviews.tsx";
 import { VideoFilePreview } from "../files/VideoFilePreview.tsx";
-import { Markdown, type MarkdownImage } from "../markdown/Markdown.tsx";
+import { Markdown, type MarkdownImage, type TaskListChange } from "../markdown/Markdown.tsx";
 import { useTimelineEmbedWidth } from "../thread/embedWidth.ts";
 import { openThreadPullRequest } from "../thread/git/threadGit.ts";
 import { displaySize } from "../thread/ViewedImages.tsx";
@@ -304,7 +305,8 @@ function collectGalleryItems(
 export const ForgeMarkdown = memo(function ForgeMarkdown(props: {
   readonly text: string;
   readonly artifactUrl?: string;
-  readonly onTaskListItemPress?: (index: number, checked: boolean, text: string) => void;
+  /** `markerOffset` is into `text`. Resolving to false undoes the tick. */
+  readonly onTaskListChange?: TaskListChange | undefined;
 }) {
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const params = useRoute().params as
@@ -361,6 +363,16 @@ export const ForgeMarkdown = memo(function ForgeMarkdown(props: {
     [location, gallery, resolveUrl],
   );
 
+  const { text, onTaskListChange } = props;
+  const taskHandler = (segment: Extract<PullRequestBodySegment, { kind: "markdown" }>) =>
+    onTaskListChange &&
+    (({ markerOffset, checked }: Parameters<TaskListChange>[0]) =>
+      onTaskListChange({
+        // Emoji expansion shifts offsets, but never ahead of a marker on its own line.
+        markerOffset: offsetOnSourceLine(expanded, segment.sourceOffset + markerOffset, text),
+        checked,
+      }));
+
   const renderSegments = (list: ReadonlyArray<PullRequestBodySegment>) =>
     list.map((segment) => {
       if (segment.kind === "markdown") {
@@ -370,7 +382,7 @@ export const ForgeMarkdown = memo(function ForgeMarkdown(props: {
             variant="forge"
             text={segment.text}
             onLinkPress={onLinkPress}
-            onTaskListItemPress={props.onTaskListItemPress}
+            onTaskListChange={taskHandler(segment)}
             renderImage={renderImage}
           />
         );
@@ -416,7 +428,7 @@ export const ForgeMarkdown = memo(function ForgeMarkdown(props: {
         variant="forge"
         text={segments[0].text}
         onLinkPress={onLinkPress}
-        onTaskListItemPress={props.onTaskListItemPress}
+        onTaskListChange={taskHandler(segments[0])}
         renderImage={renderImage}
       />
     );

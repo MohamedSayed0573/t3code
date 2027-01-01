@@ -6,12 +6,14 @@ import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { ForgeMarkdown } from "../forge/ForgeMarkdown.tsx";
+import type { TaskListChange } from "../markdown/Markdown.tsx";
 
 export function PullRequestBody(props: {
   readonly text: string;
   readonly collapsed: boolean;
   readonly fadeColor: string;
   readonly onToggle: () => void;
+  readonly onTaskListChange?: TaskListChange | undefined;
 }) {
   const { collapsed } = props;
   return (
@@ -23,7 +25,7 @@ export function PullRequestBody(props: {
             : { maxHeight: undefined, overflow: "visible" }
         }
       >
-        <ForgeMarkdown text={props.text} />
+        <ForgeMarkdown text={props.text} onTaskListChange={props.onTaskListChange} />
       </View>
       {collapsed ? (
         <View

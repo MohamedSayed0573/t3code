@@ -191,6 +191,38 @@ it("ticks a description checkbox placed after an attachment and edits from the t
   expect(screen.container.querySelector("textarea")!.value).toBe(ticked);
 });
 
+it("ticks a bot comment's action checkbox only when the viewer can edit that comment", async () => {
+  setup();
+  const body = 'Skipped\n\n- [ ] <!-- {"checkboxId":"e9bb8d72"} --> Trigger review';
+  const comment = (id: string, canEdit: boolean) => ({
+    id,
+    kind: "issue-comment" as const,
+    author: { login: "coderabbitai", name: null, avatarUrl: null },
+    body,
+    createdAt: "2026-09-01T00:00:00Z",
+    url: null,
+    path: null,
+    line: null,
+    reviewState: null,
+    canEdit,
+  });
+  await using screen = await render({
+    ...detail,
+    comments: [comment("locked", false), comment("editable", true)],
+    commentCount: 2,
+  });
+  await expect.element(screen.getByRole("checkbox", { name: "Toggle task" })).toBeEnabled();
+  await userEvent.click(screen.getByRole("checkbox", { name: "Toggle task" }));
+  expect(state.update).toHaveBeenCalledExactlyOnceWith({
+    environmentId: "environment",
+    input: expect.objectContaining({
+      commentId: "editable",
+      kind: "issue-comment",
+      body: body.replace("[ ]", "[x]"),
+    }),
+  });
+});
+
 it("shows placeholders, not zero reviewers and comments, until activity loads", async () => {
   setup();
   await using screen = await renderUi(tab(detail, undefined, true));

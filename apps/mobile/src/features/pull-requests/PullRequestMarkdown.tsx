@@ -135,10 +135,12 @@ export function PullRequestMarkdown(props: {
    * `markerOffset` is into `markdown`. Returning false, or a tap that can't be traced back to
    * the source, undoes the tick the renderer already drew.
    */
-  readonly onTaskListChange?: (input: {
-    readonly markerOffset: number;
-    readonly checked: boolean;
-  }) => boolean;
+  readonly onTaskListChange?:
+    | ((input: {
+        readonly markerOffset: number;
+        readonly checked: boolean;
+      }) => boolean | Promise<boolean>)
+    | undefined;
 }) {
   const mediaContext = useContext(PullRequestMediaContext);
   const changeRequest = useContext(ChangeRequestContext);
@@ -184,7 +186,10 @@ function PullRequestBodySegmentView(props: {
   readonly lineBreaks: boolean | undefined;
   readonly undoneTicks: number;
   readonly onTaskListChange:
-    | ((input: { readonly markerOffset: number; readonly checked: boolean }) => boolean)
+    | ((input: {
+        readonly markerOffset: number;
+        readonly checked: boolean;
+      }) => boolean | Promise<boolean>)
     | undefined;
   readonly onTaskListUndone: () => void;
 }) {
@@ -202,7 +207,7 @@ function PullRequestBodySegmentView(props: {
         lineBreaks={props.lineBreaks}
         onTaskListItemPress={
           onTaskListChange
-            ? (event) => {
+            ? async (event) => {
                 const offset = markdownTaskMarkerOffset(
                   prose.markdown,
                   event.index,
@@ -211,10 +216,10 @@ function PullRequestBodySegmentView(props: {
                 );
                 const kept =
                   offset !== null &&
-                  onTaskListChange({
+                  (await onTaskListChange({
                     markerOffset: segment.sourceOffset + prose.sourceOffset(offset),
                     checked: event.checked,
-                  });
+                  }));
                 if (!kept) props.onTaskListUndone();
               }
             : undefined

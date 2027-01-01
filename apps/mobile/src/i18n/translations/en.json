@@ -1122,6 +1122,7 @@
   "52ac6b901825e792": [["title"], " · Archived"],
   "bf71c45f4bc0373f": [["title"], " · Settled"],
   "c14ef1651db95d7f": "Open thread",
+  "0ef3723cf80d8aa9": "Could not save the comment",
   "a79c4de5be78c27b": ["Old line ", ["line"]],
   "85f11a02707e14fa": ["Line ", ["line"]],
   "ba8ee110f0416097": [["count", "plural", { "one": [["count"], " comment · Tap to open"], "other": [["count"], " comments · Tap to open"] }]],

@@ -1122,6 +1122,7 @@
   "52ac6b901825e792": [["title"], " · Archivado"],
   "bf71c45f4bc0373f": [["title"], " · Resuelto"],
   "c14ef1651db95d7f": "Abrir hilo",
+  "0ef3723cf80d8aa9": "No se pudo guardar el comentario",
   "a79c4de5be78c27b": ["Línea anterior ", ["line"]],
   "85f11a02707e14fa": ["Línea ", ["line"]],
   "ba8ee110f0416097": [["count", "plural", { "one": [["count"], " comentario · Toca para abrir"], "other": [["count"], " comentarios · Toca para abrir"] }]],
