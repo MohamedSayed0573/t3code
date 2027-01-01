@@ -56,6 +56,13 @@ describe("markdownTaskMarkerOffset", () => {
     expect(markdownTaskMarkerOffset(same, 2, "Same", false)).toBe(same.lastIndexOf("[x]"));
   });
 
+  it("finds a bot's action checkbox behind its hidden comment", () => {
+    const action = '- [ ] <!-- {"checkboxId":"e9bb8d72"} --> Trigger review';
+    for (const text of ["Trigger review", action.slice(6)]) {
+      expect(markdownTaskMarkerOffset(action, 0, text, true)).toBe(2);
+    }
+  });
+
   it("refuses a tap whose index, state or text does not match", () => {
     expect(markdownTaskMarkerOffset(markdown, 1, "vp lint passes", true)).toBeNull();
     expect(markdownTaskMarkerOffset(markdown, 0, "vp lint passes", false)).toBeNull();

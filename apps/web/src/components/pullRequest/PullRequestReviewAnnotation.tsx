@@ -19,6 +19,7 @@ import {
 import { type M, msg, T, useGT, plural, part } from "gt-react";
 import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
 
 import { RelativeTime } from "~/components/RelativeTime";
 import { cn } from "~/lib/utils";
@@ -311,24 +312,35 @@ export function ReviewThreadCard({
     currentPage === null ? (thread.nextCommentsCursor ?? null) : currentPage.nextCursor;
   const commentCount = thread.commentCount ?? comments.length;
 
+  const showLoadedEdit = (commentId: string, body: string) =>
+    setLoadedPage((previous) =>
+      previous?.threadId === thread.id
+        ? {
+            ...previous,
+            comments: editPullRequestThreadComment(previous.comments, commentId, body),
+          }
+        : previous,
+    );
   const saveEdit = async (commentId: string, body: string) => {
     if (savingEdit) return;
     setSavingEdit(true);
     const saved = await onEditComment(commentId, body);
     setSavingEdit(false);
     if (saved) {
-      setLoadedPage((previous) =>
-        previous?.threadId === thread.id
-          ? {
-              ...previous,
-              comments: editPullRequestThreadComment(previous.comments, commentId, body),
-            }
-          : previous,
-      );
+      showLoadedEdit(commentId, body);
       // A remounted card may hold a newer draft than the one this save sent.
       const current = openEditors.get(replyKey)?.edit;
       if (current?.id === commentId && current.text === body) setEdit(null);
     }
+  };
+
+  const toggleTask = async (
+    comment: PullRequestThreadComment,
+    { markerOffset, checked }: { markerOffset: number; checked: boolean },
+  ) => {
+    const body = setMarkdownTaskChecked(comment.body, markerOffset, checked);
+    if (body === comment.body || !(await onEditComment(comment.id, body))) return;
+    showLoadedEdit(comment.id, body);
   };
 
   const send = async (text: string) => {
@@ -484,6 +496,11 @@ export function ReviewThreadCard({
                       text={comment.body}
                       cwd={workspaceRoot}
                       environmentId={environmentId}
+                      onTaskListChange={
+                        canEditComment(comment)
+                          ? (task) => void toggleTask(comment, task)
+                          : undefined
+                      }
                     />
                     {canEditComment(comment) ? (
                       <PullRequestEditButton

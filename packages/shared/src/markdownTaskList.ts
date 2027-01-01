@@ -64,7 +64,10 @@ export function markdownTaskMarkerOffset(
   };
   collect(parser.parse(markdown));
   const task = tasks[index];
-  return task?.item.checked === !checked &&
+  if (task?.item.checked !== !checked) return null;
+  // Nitro's Android renderer sends the item's source line rather than its rendered text.
+  const sourceLine = /[^\r\n]*/.exec(markdown.slice(task.offset + 3))?.[0] ?? "";
+  return sourceLine.trim() === renderedText.trim() ||
     renderedTexts(task.item).includes(lettersAndDigits(renderedText))
     ? task.offset
     : null;

@@ -1122,6 +1122,7 @@
   "52ac6b901825e792": [["title"], " · Arquivada"],
   "bf71c45f4bc0373f": [["title"], " · Concluída"],
   "c14ef1651db95d7f": "Abrir thread",
+  "0ef3723cf80d8aa9": "Não foi possível salvar o comentário",
   "a79c4de5be78c27b": ["Linha antiga ", ["line"]],
   "85f11a02707e14fa": ["Linha ", ["line"]],
   "ba8ee110f0416097": [["count", "plural", { "one": [["count"], " comentário · Toque para abrir"], "other": [["count"], " comentários · Toque para abrir"] }]],

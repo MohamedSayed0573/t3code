@@ -35,6 +35,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { PullRequestMarkdown, PullRequestMarkdownRepository } from "./PullRequestMarkdown";
 import { PullRequestAvatar } from "./PullRequestPresentation";
 import { PullRequestCommentFooter } from "./PullRequestReactions";
+import { usePullRequestCommentTasks } from "./usePullRequestCommentTasks";
 import { pullRequestTarget, type PullRequestParams } from "./usePullRequestDiff";
 import { usePullRequestPermissions } from "./usePullRequestPermissions";
 import { pullRequestReviewKey } from "@t3tools/client-runtime/pull-request-review-drafts";
@@ -88,6 +89,11 @@ function Discussion({ params }: { params: PullRequestParams & { readonly discuss
     support: detail.data?.capabilities ?? null,
   });
   const [extra, setExtra] = useState<readonly PullRequestThreadComment[]>([]);
+  const taskHandler = usePullRequestCommentTasks(params, permissions, (id, body) =>
+    setExtra((loaded) =>
+      loaded.map((comment) => (comment.id === id ? { ...comment, body } : comment)),
+    ),
+  );
   const [cursor, setCursor] = useState<string | null | undefined>();
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
@@ -285,7 +291,10 @@ function Discussion({ params }: { params: PullRequestParams & { readonly discuss
                     <RelativeTime timestamp={comment.createdAt} />
                   </Text>
                 </View>
-                <PullRequestMarkdown markdown={comment.body} />
+                <PullRequestMarkdown
+                  markdown={comment.body}
+                  onTaskListChange={taskHandler({ ...comment, kind: "review-comment" })}
+                />
                 <PullRequestCommentFooter
                   params={params}
                   comment={{ ...comment, kind: "review-comment" }}

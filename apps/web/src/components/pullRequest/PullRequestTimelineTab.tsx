@@ -31,10 +31,12 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentProps,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
 } from "react";
+import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
 
 import { useOpenLink } from "~/browser/useOpenLink";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
@@ -107,12 +109,14 @@ function TimelineBody({
   cwd,
   environmentId,
   threadRef,
+  onTaskListChange,
 }: {
   body: string;
   markdown: boolean;
   cwd: string;
   environmentId: EnvironmentId;
   threadRef: ScopedThreadRef | null;
+  onTaskListChange?: ComponentProps<typeof PullRequestMarkdown>["onTaskListChange"];
 }) {
   return (
     <div className="mt-3">
@@ -122,6 +126,7 @@ function TimelineBody({
           cwd={cwd}
           environmentId={environmentId}
           threadRef={threadRef}
+          onTaskListChange={onTaskListChange}
         />
       ) : (
         <p className="whitespace-pre-wrap text-xs text-muted-foreground">{body}</p>
@@ -289,18 +294,22 @@ function ConversationCard({
     reportFailure: false,
   });
 
-  const save = async (body: string) => {
-    if (editable === null || saving || editable.kind === "review") return;
-    setSaving(true);
+  const write = async (body: string) => {
+    if (editable === null || editable.kind === "review") return false;
     const result = await updateComment({
       environmentId: reactions.environmentId,
       input: { ...reactions.reference, commentId: editable.id, kind: editable.kind, body },
     });
+    if (result._tag === "Success") return true;
+    toastManager.add({ type: "error", title: m(msg("Could not save the comment")) });
+    return false;
+  };
+  const save = async (body: string) => {
+    if (saving) return;
+    setSaving(true);
+    const saved = await write(body);
     setSaving(false);
-    if (result._tag === "Failure") {
-      toastManager.add({ type: "error", title: m(msg("Could not save the comment")) });
-      return;
-    }
+    if (!saved) return;
     setEditing(false);
     reactions.onRefresh();
   };
@@ -400,6 +409,14 @@ function ConversationCard({
             cwd={cwd}
             environmentId={reactions.environmentId}
             threadRef={reactions.threadRef}
+            onTaskListChange={
+              editable === null
+                ? undefined
+                : ({ markerOffset, checked }) => {
+                    const body = setMarkdownTaskChecked(editable.body, markerOffset, checked);
+                    if (body !== editable.body) void write(body);
+                  }
+            }
           />
         </div>
       ) : null}

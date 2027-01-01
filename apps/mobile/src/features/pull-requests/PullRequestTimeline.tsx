@@ -29,6 +29,7 @@ import { collapsedTimelineCommentMarkdown } from "./PullRequestTimeline.logic";
 import { pullRequestDescriptionContent } from "./pullRequestDescriptionContent";
 import { discussionCommentCountLabel } from "./pullRequestDiffComments";
 import { normalizedReviewState } from "./pullRequestStatus";
+import { usePullRequestCommentTasks } from "./usePullRequestCommentTasks";
 import type { PullRequestParams } from "./usePullRequestDiff";
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -95,6 +96,7 @@ function TimelineComment({
   const [expanded, setExpanded] = useState(linked);
   const gt = useGT();
   const messages = useMessages();
+  const taskHandler = usePullRequestCommentTasks(params, actions.permissions);
   const { themeVariables: colors } = useAppearancePreferences();
   const long = comment.body.length > 450 || comment.body.split("\n").length > 8;
   const content = useMemo(
@@ -184,6 +186,7 @@ function TimelineComment({
             <PullRequestMarkdown
               markdown={collapsed ? collapsedTimelineCommentMarkdown(comment.body) : comment.body}
               imageGroupMarkdown={comment.body}
+              onTaskListChange={taskHandler(comment)}
             />
           </View>
           {collapsed ? toggle : null}

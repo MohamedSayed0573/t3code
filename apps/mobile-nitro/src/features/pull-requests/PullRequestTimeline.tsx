@@ -28,6 +28,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { RelativeTimeText } from "../../ui/RelativeTimeText.tsx";
 import { type Theme, useTheme } from "../../ui/theme.ts";
 import { PullRequestBody, PullRequestBodyToggle } from "./PullRequestBody.tsx";
+import { pullRequestCommentTaskHandler } from "./pullRequestCommentTasks.ts";
 import { pullRequestTarget, type PullRequestParams } from "./pullRequestDiff.ts";
 import type { PullRequestPermissions } from "./pullRequestPermissions.ts";
 import { Avatar } from "./PullRequestUI.tsx";
@@ -349,6 +350,11 @@ export const TimelineCommentRow = memo(function TimelineCommentRow(props: {
             collapsed={collapsed}
             fadeColor={theme.groupedCard}
             onToggle={props.onToggleExpanded}
+            onTaskListChange={pullRequestCommentTaskHandler(
+              props.params,
+              props.permissions,
+              comment,
+            )}
           />
         </View>
       )}
